@@ -1,0 +1,6 @@
+# build output
+*.exe
+*.pdb
+
+# launch-video working folders (the final demo lives in docs/)
+brag-output*/
