@@ -12,7 +12,7 @@ A tiny Windows tray tool, like iPhone's AssistiveTouch for your folders. Hold th
 
 - **Radial folder wheel:** hold right-click anywhere (default 2 s, adjustable) to open a wheel of 6 folders. Drag and release to open one.
 - **Fast:** asks the running Windows shell to open the folder instead of starting a new `explorer.exe`, so it opens in well under a second.
-- **No duplicates:** if the folder is already open in an Explorer window, that window is brought to the front instead.
+- **No duplicates:** if the folder is already open in an Explorer window, that window is brought to the front instead. This also works if you've gone into a subfolder in that window. A folder that contains your other folders (like Desktop) only reuses a window showing exactly that folder.
 - **Normal right-click still works:** a quick click shows the usual context menu, and right-dragging (e.g. copying files in Explorer) passes straight through.
 - **Cancel any time:** release in the centre ✕ or left-click.
 - **Easy settings:** double-click the tray icon to set each folder (type a path, Browse…, or drag a folder from Explorer onto the path box). The name fills in from the folder automatically.

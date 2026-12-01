@@ -21,7 +21,7 @@ static class Program
         // FolderNavigator.exe --open "C:\some\folder"  -> open/bring to front, then exit
         if (args.Length == 2 && args[0] == "--open")
         {
-            string err = FolderOpener.Open(Environment.ExpandEnvironmentVariables(args[1]));
+            string err = FolderOpener.Open(Environment.ExpandEnvironmentVariables(args[1]), Config.Load().AllPaths());
             Environment.ExitCode = err == null ? 0 : 1;
             return;
         }
@@ -62,6 +62,14 @@ class Config
     }
     public static string FilePath { get { return System.IO.Path.Combine(Dir, "config.txt"); } }
     public static bool Exists { get { return File.Exists(FilePath); } }
+
+    public string[] AllPaths()
+    {
+        var all = new List<string>();
+        foreach (var s in Slots)
+            if (s != null && !string.IsNullOrEmpty(s.Path)) all.Add(Environment.ExpandEnvironmentVariables(s.Path.Trim().Trim('"')));
+        return all.ToArray();
+    }
 
     public static Config Load()
     {
@@ -344,7 +352,7 @@ class NavigatorContext : ApplicationContext
         // Done on a background thread so the mouse hook never waits on it.
         var t = new Thread(() =>
         {
-            string why = FolderOpener.Open(path);
+            string why = FolderOpener.Open(path, cfg.AllPaths());
             if (why != null)
             {
                 overlay.BeginInvoke((MethodInvoker)delegate
@@ -394,10 +402,23 @@ static class FolderOpener
     }
 
     // Returns null on success, or a short error message. Call on an STA thread.
-    public static string Open(string path)
+    // allSlots: every slot's path. A folder that contains another slot (e.g. Desktop) only
+    // matches a window showing exactly that folder, not windows somewhere inside it.
+    public static string Open(string path, string[] allSlots = null)
     {
         Native.AllowSetForegroundWindow(-1);
-        try { if (Directory.Exists(path) && ActivateExisting(path)) return null; }
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                string want = Normalize(path);
+                bool allowInside = true;
+                if (allSlots != null)
+                    foreach (string s in allSlots)
+                        if (Normalize(s).StartsWith(want + "\\")) { allowInside = false; break; }
+                if (ActivateExisting(path, allowInside)) return null;
+            }
+        }
         catch { } // fall back to opening a new window
 
         // Ask the running shell to open it (much faster than starting a new explorer.exe).
@@ -406,17 +427,20 @@ static class FolderOpener
         return r == 2 || r == 3 ? "Folder or file not found." : "Windows error code " + r + ".";
     }
 
-    // If an Explorer window is already showing this folder, bring it to the front.
-    static bool ActivateExisting(string path)
+    // If an Explorer window is already showing this folder (or a folder inside it),
+    // bring it to the front instead of opening another window.
+    static bool ActivateExisting(string path, bool allowInside)
     {
         string want = Normalize(path);
+        IntPtr exact = IntPtr.Zero, inside = IntPtr.Zero;
+        int insideRank = int.MaxValue;
         Type t = Type.GetTypeFromProgID("Shell.Application");
         object shell = Activator.CreateInstance(t);
         try
         {
             object wins = Call(shell, "Windows");
             int count = Convert.ToInt32(Prop(wins, "Count"));
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < count && exact == IntPtr.Zero; i++)
             {
                 object w = null;
                 try
@@ -424,18 +448,34 @@ static class FolderOpener
                     w = wins.GetType().InvokeMember("Item", System.Reflection.BindingFlags.InvokeMethod, null, wins, new object[] { i });
                     if (w == null) continue;
                     object self = Prop(Prop(Prop(w, "Document"), "Folder"), "Self");
-                    if (Normalize((string)Prop(self, "Path")) != want) continue;
+                    string have = Normalize((string)Prop(self, "Path"));
+                    bool same = have == want;
+                    if (!same && !(allowInside && have.StartsWith(want + "\\"))) continue;
                     IntPtr top = new IntPtr(Convert.ToInt64(Prop(w, "HWND")));
                     if (!IsActiveTab(w, top)) continue; // open in a background tab: can't switch tabs, keep looking
-                    Native.BringToFront(top);
-                    return true;
+                    if (same) { exact = top; break; }
+                    int rank = ZRank(top); // several windows inside the folder: use the most recently used one
+                    if (rank < insideRank) { insideRank = rank; inside = top; }
                 }
                 catch { }
                 finally { if (w != null && Marshal.IsComObject(w)) Marshal.ReleaseComObject(w); }
             }
         }
         finally { Marshal.ReleaseComObject(shell); }
-        return false;
+
+        IntPtr pick = exact != IntPtr.Zero ? exact : inside;
+        if (pick == IntPtr.Zero) return false;
+        Native.BringToFront(pick);
+        return true;
+    }
+
+    // Position in the window stack (0 = topmost); lower means used more recently.
+    static int ZRank(IntPtr hwnd)
+    {
+        int n = 0;
+        for (IntPtr h = Native.GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = Native.GetWindow(h, 2 /* GW_HWNDNEXT */), n++)
+            if (h == hwnd) return n;
+        return int.MaxValue - 1;
     }
 
     // Windows 11 Explorer has tabs: each tab is listed separately, all sharing the window handle.
@@ -861,6 +901,8 @@ static class Native
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
