@@ -43,3 +43,7 @@ Opens the folder (or brings its window to the front) and exits. Handy for deskto
 - Windows running as administrator may not receive the replayed right-click while the tool is running. Run Folder Navigator as administrator too, or switch it off from the tray menu.
 - With Windows 11 Explorer tabs, a folder that is open in a background tab can't be switched to, so it opens normally instead.
 - Some antivirus products may flag unsigned home-built tools that watch the mouse. If yours does, ask your IT team to allow the file rather than working around it.
+
+## License
+
+[MIT](LICENSE)
