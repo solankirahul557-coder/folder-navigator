@@ -27,7 +27,7 @@ No installs needed. It's a single C# file built with the compiler that ships wit
 .\build.ps1
 ```
 
-This builds `FolderNavigator.exe` and installs a copy in `%LOCALAPPDATA%\Programs\FolderNavigator`, then starts it. Look for the icon in the system tray. The installed copy is the one that starts with Windows. Windows can skip startup programs stored in a OneDrive folder.
+This builds `FolderNavigator.exe` and installs a copy in `%LOCALAPPDATA%\Programs\FolderNavigator`, then starts it. Look for the icon in the system tray. The installed copy is the one that starts with Windows, through a shortcut in your Startup folder.
 
 ## Command line
 

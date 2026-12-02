@@ -34,6 +34,7 @@ static class Program
             return;
         }
         Native.SetProcessDPIAware();
+        try { Startup.Migrate(); } catch { }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new NavigatorContext());
@@ -122,22 +123,49 @@ class Config
 
 static class Startup
 {
+    // A shortcut in the user's Startup folder. (Windows was found to skip this tool's
+    // entry in the registry Run key at logon, while it always opens the Startup folder.)
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ValueName = "FolderNavigator";
 
+    static string ShortcutPath
+    {
+        get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Folder Navigator.lnk"); }
+    }
+
     public static bool IsEnabled()
     {
+        return File.Exists(ShortcutPath);
+    }
+
+    // Earlier versions used the registry Run key: switch those to the Startup shortcut,
+    // and keep an existing shortcut pointing at this copy of the program.
+    public static void Migrate()
+    {
+        bool hadRunKey;
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
-            return k != null && k.GetValue(ValueName) != null;
+            hadRunKey = k != null && k.GetValue(ValueName) != null;
+        if (hadRunKey || IsEnabled()) Set(true);
     }
 
     public static void Set(bool on)
     {
+        // Remove the old registry entry used by earlier versions.
         using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+            if (k.GetValue(ValueName) != null) k.DeleteValue(ValueName);
+
+        if (!on) { if (File.Exists(ShortcutPath)) File.Delete(ShortcutPath); return; }
+        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        try
         {
-            if (on) k.SetValue(ValueName, "\"" + Application.ExecutablePath + "\"");
-            else if (k.GetValue(ValueName) != null) k.DeleteValue(ValueName);
+            object lnk = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { ShortcutPath });
+            Type lt = lnk.GetType();
+            lt.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { Application.ExecutablePath });
+            lt.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { System.IO.Path.GetDirectoryName(Application.ExecutablePath) });
+            lt.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, lnk, null);
+            Marshal.ReleaseComObject(lnk);
         }
+        finally { Marshal.ReleaseComObject(shell); }
     }
 }
 
