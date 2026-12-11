@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mosaic board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0;background:#FAFAF8}
+a{color:#2F5BEA}a:hover{color:#1E3FB0}
+.pin{all:unset;box-sizing:border-box;display:block;width:100%;cursor:zoom-in;break-inside:avoid;margin:0 0 20px;border-radius:16px}
+.pin:focus-visible{outline:3px solid #2F5BEA;outline-offset:3px}
+.pin .ov{opacity:0;transition:opacity .15s}
+.pin:hover .ov,.pin:focus-visible .ov{opacity:1}
+.pin img{transition:filter .15s}
+.pin:hover img{filter:brightness(.84)}
+.btn{cursor:pointer}.btn:hover{filter:brightness(1.2)}
+.ghost{cursor:pointer}.ghost:hover{background:#EFEEE9 !important}
+input:focus,textarea:focus{outline:2px solid #2F5BEA;outline-offset:1px}
+button:focus-visible,a:focus-visible{outline:3px solid #2F5BEA;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div onDragOver="{{onDragOver}}" onDragLeave="{{onDragLeave}}" onDrop="{{onDrop}}" style="min-height: 1000px; background: #FAFAF8; color: #18181B; font-family: Inter, system-ui, sans-serif; position: relative">
+<input id="pin-upload" class="sr" type="file" accept="image/*" multiple onChange="{{onFiles}}" tabindex="-1" aria-hidden="true">
+
+<header style="position: sticky; top: 0; z-index: 5; background: rgba(250,250,248,0.95); border-bottom: 1px solid #E4E3DE">
+<div style="max-width: 1600px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 10px">
+<svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><rect x="2" y="2" width="12" height="17" rx="4" fill="#18181B"></rect><rect x="18" y="2" width="12" height="10" rx="4" fill="#2F5BEA"></rect><rect x="2" y="23" width="12" height="7" rx="3.5" fill="#2F5BEA"></rect><rect x="18" y="16" width="12" height="14" rx="4" fill="#18181B"></rect></svg>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.02em">Mosaic</span>
+</div>
+<div style="flex: 1 1 280px; position: relative">
+<label for="pin-search" class="sr">Search pins</label>
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5F5F66" stroke-width="2" stroke-linecap="round" style="position: absolute; left: 18px; top: 15px"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input id="pin-search" type="search" placeholder="Search titles, notes and boards" value="{{q}}" onChange="{{onSearch}}" style="width: 100%; box-sizing: border-box; height: 48px; border-radius: 24px; border: none; background: #EFEEE9; padding: 0 20px 0 46px; font: inherit; font-size: 16px; color: #18181B">
+</div>
+<span style="font-size: 13px; color: #5F5F66">{{storeNote}}</span>
+<button type="button" class="btn" onClick="{{pickFiles}}" style="height: 48px; padding: 0 22px; border-radius: 24px; border: none; background: #18181B; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Create pin</button>
+</div>
+<sc-if value="{{hasPins}}" hint-placeholder-val="{{false}}">
+<nav aria-label="Boards" style="max-width: 1600px; margin: 0 auto; padding: 0 24px 12px; display: flex; gap: 8px; overflow-x: auto">
+<sc-for list="{{chips}}" as="c" hint-placeholder-count="3">
+<button type="button" onClick="{{c.pick}}" aria-pressed="{{c.pressed}}" style="flex: none; height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid {{c.border}}; background: {{c.bg}}; color: {{c.fg}}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{c.name}} <span style="font-weight: 500; opacity: 0.75">{{c.count}}</span></button>
+</sc-for>
+</nav>
+</sc-if>
+</header>
+
+<main style="max-width: 1600px; margin: 0 auto; padding: 24px">
+<sc-if value="{{noPins}}" hint-placeholder-val="{{true}}">
+<div style="max-width: 720px; margin: 56px auto; text-align: center">
+<h1 style="font-family: 'Space Grotesk', sans-serif; font-size: 48px; line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 16px">Your images, pinned in full resolution.</h1>
+<p style="font-size: 18px; line-height: 1.5; color: #5F5F66; margin: 0 0 32px">Drop in HD photos, give each one a title, a note and a board, and browse them in one flowing grid. The original file is kept untouched, ready to download.</p>
+<button type="button" class="ghost" onClick="{{pickFiles}}" style="width: 100%; box-sizing: border-box; padding: 56px 24px; border: 2px dashed #C2C0B8; border-radius: 24px; background: #F4F3EF; font: inherit; color: #18181B; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2F5BEA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
+<span style="font-size: 20px; font-weight: 600">Drag images here or choose files</span>
+<span style="font-size: 14px; color: #5F5F66">JPG, PNG, WebP or GIF · several at once · any resolution</span>
+</button>
+</div>
+</sc-if>
+<sc-if value="{{noResults}}" hint-placeholder-val="{{false}}">
+<p style="text-align: center; color: #5F5F66; font-size: 16px; margin: 64px 0">No pins match “{{q}}”.</p>
+</sc-if>
+<div style="columns: 236px; column-gap: 20px">
+<sc-for list="{{visible}}" as="p" hint-placeholder-count="0">
+<button type="button" class="pin" onClick="{{p.open}}" aria-label="{{p.label}}">
+<span style="display: block; position: relative; border-radius: 16px; overflow: hidden; background: #EFEEE9">
+<img src="{{p.url}}" alt="" loading="lazy" decoding="async" style="display: block; width: 100%; height: auto; aspect-ratio: {{p.ratio}}">
+<span class="ov" style="position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start">
+<span style="background: #18181B; color: #FFFFFF; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 12px">{{p.boardName}}</span>
+<span style="align-self: flex-end; background: rgba(255,255,255,0.94); color: #18181B; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 12px">{{p.dims}}</span>
+</span>
+</span>
+<sc-if value="{{p.hasTitle}}" hint-placeholder-val="{{true}}">
+<span style="display: block; padding: 8px 4px 0; font-size: 14px; font-weight: 600; line-height: 1.3">{{p.title}}</span>
+</sc-if>
+</button>
+</sc-for>
+</div>
+</main>
+
+<sc-if value="{{dragging}}" hint-placeholder-val="{{false}}">
+<div style="position: fixed; inset: 12px; z-index: 30; border: 3px dashed #2F5BEA; border-radius: 24px; background: rgba(47,91,234,0.1); display: flex; align-items: center; justify-content: center; pointer-events: none">
+<span style="background: #2F5BEA; color: #FFFFFF; font-size: 20px; font-weight: 600; padding: 14px 24px; border-radius: 28px">Drop to create pins</span>
+</div>
+</sc-if>
+
+<sc-if value="{{hasDraft}}" hint-placeholder-val="{{false}}">
+<div style="position: fixed; inset: 0; z-index: 20; background: rgba(24,24,27,0.6); display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box">
+<div role="dialog" aria-modal="true" aria-labelledby="draft-h" style="background: #FFFFFF; border-radius: 24px; width: 100%; max-width: 980px; max-height: calc(100vh - 48px); overflow: auto; padding: 28px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px">
+<h2 id="draft-h" style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; margin: 0; letter-spacing: -0.02em">Create pin</h2>
+<span style="font-size: 14px; color: #5F5F66; flex: 1">{{draftCounter}}</span>
+<button type="button" class="ghost" onClick="{{cancelAll}}" aria-label="Close and discard uploads" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#18181B" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 28px">
+<div style="flex: 1 1 340px; background: #F4F3EF; border-radius: 16px; min-height: 320px; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<img src="{{draft.url}}" alt="{{draft.alt}}" style="display: block; max-width: 100%; max-height: 62vh; object-fit: contain">
+</div>
+<div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 16px">
+<p style="margin: 0; font-size: 13px; color: #5F5F66; word-break: break-all">{{draft.name}} · {{draft.dims}} · {{draft.mb}}</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="d-title" style="font-size: 13px; font-weight: 600">Title</label>
+<input id="d-title" type="text" placeholder="Add a title" value="{{dTitle}}" onChange="{{setTitle}}" style="height: 48px; border: 1px solid #D6D4CD; border-radius: 14px; padding: 0 14px; font: inherit; font-size: 16px">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="d-desc" style="font-size: 13px; font-weight: 600">Description</label>
+<textarea id="d-desc" rows="4" placeholder="What is this image about?" value="{{dDesc}}" onChange="{{setDesc}}" style="border: 1px solid #D6D4CD; border-radius: 14px; padding: 12px 14px; font: inherit; font-size: 15px; resize: vertical"></textarea>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="d-board" style="font-size: 13px; font-weight: 600">Board</label>
+<input id="d-board" type="text" list="board-list" placeholder="Pick a board or type a new one" value="{{dBoard}}" onChange="{{setBoard}}" style="height: 48px; border: 1px solid #D6D4CD; border-radius: 14px; padding: 0 14px; font: inherit; font-size: 16px">
+<datalist id="board-list"><sc-for list="{{boardOpts}}" as="b" hint-placeholder-count="0"><option value="{{b.name}}"></option></sc-for></datalist>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="d-link" style="font-size: 13px; font-weight: 600">Link <span style="font-weight: 400; color: #5F5F66">(optional)</span></label>
+<input id="d-link" type="url" placeholder="example.com/source" value="{{dLink}}" onChange="{{setLink}}" style="height: 48px; border: 1px solid #D6D4CD; border-radius: 14px; padding: 0 14px; font: inherit; font-size: 16px">
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px">
+<button type="button" class="btn" onClick="{{publishOne}}" style="height: 48px; padding: 0 24px; border-radius: 24px; border: none; background: #2F5BEA; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600">Create pin</button>
+<button type="button" class="ghost" onClick="{{skip}}" style="height: 48px; padding: 0 20px; border-radius: 24px; border: 1px solid #D6D4CD; background: #FFFFFF; color: #18181B; font: inherit; font-size: 15px; font-weight: 600">Skip image</button>
+<sc-if value="{{manyDrafts}}" hint-placeholder-val="{{false}}">
+<button type="button" class="ghost" onClick="{{publishAll}}" style="height: 48px; padding: 0 20px; border-radius: 24px; border: 1px solid #D6D4CD; background: #FFFFFF; color: #18181B; font: inherit; font-size: 15px; font-weight: 600">Pin all {{draftsLeft}} to this board</button>
+</sc-if>
+</div>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{hasOpen}}" hint-placeholder-val="{{false}}">
+<div style="position: fixed; inset: 0; z-index: 20; background: rgba(24,24,27,0.72); display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box">
+<div role="dialog" aria-modal="true" aria-labelledby="open-h" style="background: #FFFFFF; border-radius: 24px; width: 100%; max-width: 1280px; max-height: calc(100vh - 48px); overflow: auto; display: flex; flex-wrap: wrap">
+<div style="flex: 2 1 480px; background: #111113; min-height: 360px; display: flex; align-items: center; justify-content: center">
+<img src="{{open.url}}" alt="{{open.alt}}" style="display: block; max-width: 100%; max-height: calc(100vh - 48px); object-fit: contain">
+</div>
+<div style="flex: 1 1 300px; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 6px">
+<sc-if value="{{canStep}}" hint-placeholder-val="{{true}}">
+<button type="button" class="ghost" onClick="{{prev}}" aria-label="Previous pin" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#18181B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg></button>
+<button type="button" class="ghost" onClick="{{next}}" aria-label="Next pin" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#18181B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></button>
+</sc-if>
+<span style="flex: 1"></span>
+<button type="button" class="ghost" onClick="{{closeOpen}}" aria-label="Close pin" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#18181B" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<span style="align-self: flex-start; background: #EFEEE9; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 14px">{{open.board}}</span>
+<h2 id="open-h" style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; line-height: 1.1; letter-spacing: -0.02em; margin: 0">{{open.title}}</h2>
+<sc-if value="{{open.hasDesc}}" hint-placeholder-val="{{true}}">
+<p style="margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-line">{{open.desc}}</p>
+</sc-if>
+<sc-if value="{{open.hasLink}}" hint-placeholder-val="{{false}}">
+<a href="{{open.link}}" target="_blank" rel="noopener noreferrer" style="font-size: 15px; font-weight: 600; word-break: break-all">{{open.linkText}}</a>
+</sc-if>
+<dl style="margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; font-size: 14px">
+<dt style="color: #5F5F66">Size</dt><dd style="margin: 0">{{open.dims}} px</dd>
+<dt style="color: #5F5F66">File</dt><dd style="margin: 0; word-break: break-all">{{open.name}} · {{open.mb}}</dd>
+<dt style="color: #5F5F66">Pinned</dt><dd style="margin: 0">{{open.added}}</dd>
+</dl>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 8px">
+<a href="{{open.url}}" download="{{open.name}}" class="btn" style="height: 48px; padding: 0 22px; border-radius: 24px; background: #18181B; color: #FFFFFF; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; text-decoration: none"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"></path></svg>Download original</a>
+<sc-if value="{{notConfirm}}" hint-placeholder-val="{{true}}">
+<button type="button" class="ghost" onClick="{{askDelete}}" style="height: 48px; padding: 0 20px; border-radius: 24px; border: 1px solid #D6D4CD; background: #FFFFFF; color: #18181B; font: inherit; font-size: 15px; font-weight: 600">Delete pin</button>
+</sc-if>
+<sc-if value="{{confirmDel}}" hint-placeholder-val="{{false}}">
+<button type="button" class="btn" onClick="{{doDelete}}" style="height: 48px; padding: 0 20px; border-radius: 24px; border: none; background: #B42318; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600">Yes, delete it</button>
+<button type="button" class="ghost" onClick="{{keepPin}}" style="height: 48px; padding: 0 20px; border-radius: 24px; border: 1px solid #D6D4CD; background: #FFFFFF; color: #18181B; font: inherit; font-size: 15px; font-weight: 600">Keep</button>
+</sc-if>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { pins: [], drafts: [], q: '', board: 'All', openId: null, confirmDel: false, dragging: false, persist: null, dTitle: '', dDesc: '', dBoard: '', dLink: '' };
+  }
+  componentDidMount() { this.loadSaved(); }
+  componentWillUnmount() {
+    this.state.pins.forEach(p => URL.revokeObjectURL(p.url));
+    this.state.drafts.forEach(d => URL.revokeObjectURL(d.url));
+  }
+  db() {
+    if (!this._db) {
+      this._db = new Promise((res, rej) => {
+        try {
+          const r = indexedDB.open('mosaic-pins', 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('pins', { keyPath: 'id' });
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => rej(r.error);
+        } catch (e) { rej(e); }
+      });
+    }
+    return this._db;
+  }
+  async loadSaved() {
+    try {
+      const db = await this.db();
+      const rows = await new Promise((res, rej) => {
+        const q = db.transaction('pins').objectStore('pins').getAll();
+        q.onsuccess = () => res(q.result || []);
+        q.onerror = () => rej(q.error);
+      });
+      const pins = rows.map(r => Object.assign({}, r, { url: URL.createObjectURL(r.blob) })).sort((a, b) => b.created - a.created);
+      this.setState({ pins: pins.concat(this.state.pins), persist: true });
+    } catch (e) { this.setState({ persist: false }); }
+  }
+  async store(pin) {
+    try {
+      const db = await this.db();
+      const rec = Object.assign({}, pin); delete rec.url;
+      db.transaction('pins', 'readwrite').objectStore('pins').put(rec);
+    } catch (e) {}
+  }
+  async unstore(id) {
+    try { const db = await this.db(); db.transaction('pins', 'readwrite').objectStore('pins').delete(id); } catch (e) {}
+  }
+  uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  measure(url) {
+    return new Promise(res => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res([0, 0]); i.src = url; });
+  }
+  async addFiles(list) {
+    const files = Array.from(list || []).filter(f => (f.type || '').indexOf('image/') === 0);
+    if (!files.length) { this.setState({ dragging: false }); return; }
+    const drafts = await Promise.all(files.map(async f => {
+      const url = URL.createObjectURL(f);
+      const wh = await this.measure(url);
+      return { id: this.uid(), file: f, url: url, w: wh[0], h: wh[1], name: f.name };
+    }));
+    this.setState(s => ({ drafts: s.drafts.concat(drafts), dragging: false }));
+  }
+  fields(s, withText) {
+    let link = (s.dLink || '').trim();
+    if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+    return { title: withText ? s.dTitle.trim() : '', desc: withText ? s.dDesc.trim() : '', link: withText ? link : '', board: (s.dBoard || '').trim() || 'Unsorted' };
+  }
+  toPin(d, f, n) {
+    return Object.assign({ id: d.id, blob: d.file, url: d.url, w: d.w, h: d.h, name: d.name, size: d.file.size, created: Date.now() + n }, f);
+  }
+  publishOne() {
+    const s = this.state, d = s.drafts[0];
+    if (!d) return;
+    const pin = this.toPin(d, this.fields(s, true), 0);
+    this.store(pin);
+    this.setState({ pins: [pin].concat(s.pins), drafts: s.drafts.slice(1), dTitle: '', dDesc: '', dLink: '' });
+  }
+  publishAll() {
+    const s = this.state, first = this.fields(s, true), rest = this.fields(s, false);
+    const made = s.drafts.map((d, i) => this.toPin(d, i === 0 ? first : rest, i)).reverse();
+    made.forEach(p => this.store(p));
+    this.setState({ pins: made.concat(s.pins), drafts: [], dTitle: '', dDesc: '', dLink: '' });
+  }
+  skip() {
+    const s = this.state, d = s.drafts[0];
+    if (d) URL.revokeObjectURL(d.url);
+    this.setState({ drafts: s.drafts.slice(1), dTitle: '', dDesc: '', dLink: '' });
+  }
+  cancelAll() {
+    this.state.drafts.forEach(d => URL.revokeObjectURL(d.url));
+    this.setState({ drafts: [], dTitle: '', dDesc: '', dLink: '' });
+  }
+  deletePin(id) {
+    const s = this.state, p = s.pins.find(x => x.id === id);
+    if (p) URL.revokeObjectURL(p.url);
+    this.unstore(id);
+    this.setState({ pins: s.pins.filter(x => x.id !== id), openId: null, confirmDel: false });
+  }
+  renderVals() {
+    const s = this.state;
+    const mb = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+    const dims = (w, h) => w && h ? w + ' × ' + h : 'Image';
+    const counts = {};
+    s.pins.forEach(p => { counts[p.board] = (counts[p.board] || 0) + 1; });
+    const names = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+    const board = s.board === 'All' || counts[s.board] ? s.board : 'All';
+    const chips = [{ key: 'All', name: 'All pins', count: s.pins.length }]
+      .concat(names.map(n => ({ key: n, name: n, count: counts[n] })))
+      .map(c => {
+        const on = c.key === board;
+        return Object.assign({}, c, { pressed: on ? 'true' : 'false', bg: on ? '#18181B' : '#FFFFFF', fg: on ? '#FFFFFF' : '#18181B', border: on ? '#18181B' : '#D6D4CD', pick: () => this.setState({ board: c.key }) });
+      });
+    const q = s.q.trim().toLowerCase();
+    const visible = s.pins
+      .filter(p => (board === 'All' || p.board === board) && (!q || [p.title, p.desc, p.board, p.name].join(' ').toLowerCase().indexOf(q) >= 0))
+      .map(p => ({ id: p.id, url: p.url, title: p.title, hasTitle: !!p.title, boardName: p.board, dims: dims(p.w, p.h), ratio: p.w && p.h ? p.w + ' / ' + p.h : 'auto', label: (p.title || 'Untitled pin') + ', board ' + p.board, open: () => this.setState({ openId: p.id, confirmDel: false }) }));
+    const d = s.drafts[0];
+    const draft = d ? { url: d.url, name: d.name, alt: 'Preview of ' + d.name, dims: dims(d.w, d.h), mb: mb(d.file.size) } : { url: '', name: '', alt: '', dims: '', mb: '' };
+    const op = s.pins.find(p => p.id === s.openId);
+    const idx = visible.findIndex(p => p.id === s.openId);
+    const go = k => () => {
+      if (idx < 0 || visible.length < 2) return;
+      this.setState({ openId: visible[(idx + k + visible.length) % visible.length].id, confirmDel: false });
+    };
+    const open = op ? {
+      url: op.url, title: op.title || 'Untitled pin', alt: op.title || op.name, desc: op.desc, hasDesc: !!op.desc,
+      link: op.link, hasLink: !!op.link, linkText: (op.link || '').replace(/^https?:\/\//i, ''), board: op.board,
+      dims: dims(op.w, op.h), name: op.name, mb: mb(op.size || 0),
+      added: new Date(op.created).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+    } : { url: '', title: '', alt: '', desc: '', hasDesc: false, link: '', hasLink: false, linkText: '', board: '', dims: '', name: '', mb: '', added: '' };
+    return {
+      chips: chips, visible: visible, q: s.q,
+      hasPins: s.pins.length > 0, noPins: s.pins.length === 0, noResults: s.pins.length > 0 && visible.length === 0,
+      storeNote: s.persist === false ? 'Pins stay until you close this tab' : s.persist ? 'Saved in this browser' : '',
+      dragging: s.dragging,
+      hasDraft: !!d, draft: draft, manyDrafts: s.drafts.length > 1, draftsLeft: s.drafts.length,
+      draftCounter: s.drafts.length > 1 ? '1 of ' + s.drafts.length + ' images' : '',
+      dTitle: s.dTitle, dDesc: s.dDesc, dBoard: s.dBoard, dLink: s.dLink,
+      boardOpts: names.map(n => ({ name: n })),
+      hasOpen: !!op, open: open, canStep: visible.length > 1 && idx >= 0,
+      confirmDel: !!s.confirmDel, notConfirm: !s.confirmDel,
+      pickFiles: () => { const el = document.getElementById('pin-upload'); if (el) el.click(); },
+      onFiles: e => { this.addFiles(e.target.files); e.target.value = ''; },
+      onSearch: e => this.setState({ q: e.target.value }),
+      onDragOver: e => {
+        const types = Array.from((e.dataTransfer && e.dataTransfer.types) || []);
+        if (types.indexOf('Files') < 0) return;
+        e.preventDefault();
+        if (!s.dragging) this.setState({ dragging: true });
+      },
+      onDragLeave: e => { if (!e.relatedTarget) this.setState({ dragging: false }); },
+      onDrop: e => { e.preventDefault(); this.addFiles(e.dataTransfer ? e.dataTransfer.files : []); },
+      setTitle: e => this.setState({ dTitle: e.target.value }),
+      setDesc: e => this.setState({ dDesc: e.target.value }),
+      setBoard: e => this.setState({ dBoard: e.target.value }),
+      setLink: e => this.setState({ dLink: e.target.value }),
+      publishOne: () => this.publishOne(), publishAll: () => this.publishAll(),
+      skip: () => this.skip(), cancelAll: () => this.cancelAll(),
+      closeOpen: () => this.setState({ openId: null, confirmDel: false }),
+      prev: go(-1), next: go(1),
+      askDelete: () => this.setState({ confirmDel: true }),
+      keepPin: () => this.setState({ confirmDel: false }),
+      doDelete: () => { if (op) this.deletePin(op.id); }
+    };
+  }
+}
+</script>
+</body>
+</html>

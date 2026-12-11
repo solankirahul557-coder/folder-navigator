@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mosaic</title>
+<meta name="claude:search" content="Mosaic is a personal pin board for HD images and videos. Each pin is a group that can hold many photos and clips, with a title, description, board and link, browsed in a flowing masonry grid where every pin keeps its file's own shape. A Pinterest-style board with search, board filters, a full-size viewer, video playback and original downloads.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* VOICE: a quiet gallery wall; the person's own pictures are the content
+   IDEA: a cork wall of prints, tightened into even columns; each pin a small stack
+   PICTURE: the media grid itself, full width under a slim bar
+   COLOUR and TYPE: warm white / near-black ink, one blue accent; Space Grotesk titles, Inter text
+   LAYOUT: sticky search bar, board chips, masonry columns, overlay viewer and pin composer */
+:root{color-scheme:light;--bg:light-dark(#FAFAF8,#121214);--ink:light-dark(#18181B,#F2F2EF);--mute:light-dark(#5F5F66,#A6A6AD);--soft:light-dark(#EFEEE9,#232327);--line:light-dark(#D6D4CD,#3A3A40);--card:light-dark(#FFFFFF,#1B1B1F);--acc:light-dark(#2F5BEA,#8FA9FF);--accInk:light-dark(#FFFFFF,#0D1430);--solid:light-dark(#18181B,#F2F2EF);--solidInk:light-dark(#FFFFFF,#18181B);--danger:light-dark(#B42318,#FF8A80);--dangerInk:light-dark(#FFFFFF,#2A0A07)}
+:root[data-theme]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+body.lock{overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar{max-width:1600px;margin:0 auto;padding:12px max(2vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.brand{display:flex;align-items:center;gap:10px;font:700 22px/1 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+.search{flex:1 1 260px;position:relative}
+.search svg{position:absolute;left:17px;top:15px;pointer-events:none}
+.search input{width:100%;height:48px;border:0;border-radius:24px;background:var(--soft);padding:0 18px 0 46px;font-size:16px}
+#status{font-size:13px;color:var(--mute)}
+.btn{height:48px;padding:0 22px;border-radius:24px;border:0;font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}
+.btn.solid{background:var(--solid);color:var(--solidInk)}
+.btn.acc{background:var(--acc);color:var(--accInk)}
+.btn.line{background:transparent;border:1px solid var(--line)}
+.btn.bad{background:var(--danger);color:var(--dangerInk)}
+.btn:hover{filter:brightness(1.12)}.btn.line:hover{background:var(--soft);filter:none}
+.btn[disabled]{opacity:.55;cursor:progress}
+.icon{width:44px;height:44px;border-radius:22px;border:0;background:transparent;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.icon:hover{background:var(--soft)}
+#chips{max-width:1600px;margin:0 auto;padding:0 max(2vw,16px) 12px;display:flex;gap:8px;overflow-x:auto}
+#chips:empty{display:none}
+.chip{flex:none;height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600}
+.chip span{opacity:.7;font-weight:500}
+.chip[aria-pressed=true]{background:var(--solid);color:var(--solidInk);border-color:var(--solid)}
+main{max-width:1600px;margin:0 auto;padding:20px max(2vw,16px) 64px}
+/* Masonry that fills row by row: each tile spans enough 4px rows for its own height (set in layout()). */
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));grid-auto-rows:4px;column-gap:18px;align-items:start}
+.pin{all:unset;box-sizing:border-box;display:block;width:100%;cursor:zoom-in;border-radius:16px;position:relative}
+.pin.arr{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+.pin.arr:active{cursor:grabbing}
+.pin.arr .media{outline:2px dashed color-mix(in srgb,var(--acc) 60%,transparent);outline-offset:3px}
+.pin.arr .ov,.pin.arr .vbadge{display:none}
+.pin.dragging{opacity:.35}
+.pin.dragging .media{outline:3px solid var(--acc)}
+.mv{position:absolute;z-index:4;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:8px}
+.mvb{width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.96);color:#18181B;box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center}
+.mvb:hover{background:#fff}.mvb[disabled]{opacity:.4;cursor:default}
+#arrbar{max-width:1600px;margin:0 auto 12px;padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--acc) 10%,var(--bg));border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:15px}
+#arrbar[hidden]{display:none}
+#arrbar span{flex:1 1 280px}
+.pin:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.media{display:block;position:relative;width:100%;border-radius:16px;overflow:hidden;background:var(--soft);transition:transform .55s cubic-bezier(.2,.7,.3,1),box-shadow .55s ease}
+/* Focus zoom (set from script): the image under the pointer grows, the ones around it shrink aside. */
+.pin.zoomed{z-index:3}
+.pin.zoomed .media{box-shadow:0 24px 50px rgba(24,24,27,.3)}
+.media img,.media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.media .hv{z-index:1}
+.ov{position:absolute;inset:0;z-index:2;padding:10px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;opacity:0;transition:opacity .15s;background:linear-gradient(rgba(0,0,0,.28),transparent 40%,transparent 60%,rgba(0,0,0,.28))}
+.pin:hover .ov,.pin:focus-visible .ov{opacity:1}
+.tag,.dims,.vbadge,.count{font-size:12px;font-weight:600;padding:5px 10px;border-radius:12px;line-height:1.3}
+.tag{background:#18181B;color:#fff}
+.dims{align-self:flex-end;background:rgba(255,255,255,.94);color:#18181B}
+.vbadge{position:absolute;z-index:3;left:10px;bottom:10px;display:flex;align-items:center;gap:5px;background:rgba(0,0,0,.66);color:#fff;transition:opacity .15s}
+.pin:hover .vbadge{opacity:0}
+.count{position:absolute;z-index:3;top:10px;right:10px;display:flex;align-items:center;gap:5px;background:rgba(0,0,0,.66);color:#fff}
+.ptitle{display:block;padding:8px 4px 0;font-size:14px;font-weight:600;line-height:1.3}
+.empty{max-width:720px;margin:48px auto;text-align:center}
+.empty h1{font:700 clamp(32px,5vw,48px)/1.05 'Space Grotesk',sans-serif;letter-spacing:-.03em;margin:0 0 16px;text-wrap:balance}
+.empty p{color:var(--mute);font-size:17px;margin:0 0 28px}
+.drop{width:100%;padding:52px 24px;border:2px dashed var(--line);border-radius:24px;background:var(--soft);display:flex;flex-direction:column;align-items:center;gap:8px}
+.drop:hover{border-color:var(--acc)}
+.drop b{font-size:19px}.drop small{font-size:14px;color:var(--mute)}
+#nores{text-align:center;color:var(--mute);margin:64px 0}
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(10,10,12,.7);display:flex;align-items:center;justify-content:center;padding:24px}
+.scrim[hidden],#dropzone[hidden]{display:none}
+.sheet{background:var(--card);border-radius:24px;width:100%;max-height:calc(100dvh - 48px);overflow:auto}
+#dform{max-width:1000px;padding:26px}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+h2{font:700 28px/1.1 'Space Grotesk',sans-serif;letter-spacing:-.02em;margin:0}
+.cols{display:flex;flex-wrap:wrap;gap:26px}
+.prev{flex:1 1 340px;background:var(--soft);border-radius:16px;min-height:300px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.prev img,.prev video{display:block;max-width:100%;max-height:62dvh;width:auto;height:auto}
+.fields{flex:1 1 300px;display:flex;flex-direction:column;gap:14px}
+.f{display:flex;flex-direction:column;gap:6px}
+.f label{font-size:13px;font-weight:600}
+.f input,.f textarea{border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:16px;background:var(--card)}
+.f input{height:48px}
+.f textarea{resize:vertical;min-height:96px}
+.meta{margin:0;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.err{margin:0;color:var(--danger);font-size:14px;font-weight:500}
+.err:empty{display:none}
+.acts{display:flex;flex-wrap:wrap;gap:10px}
+#viewer .sheet{max-width:1320px;display:flex;flex-wrap:wrap;overflow:auto}
+#vmedia{position:relative;flex:2 1 480px;background:#0E0E10;min-height:320px;display:flex;align-items:center;justify-content:center}
+#vmedia img,#vmedia video{display:block;max-width:100%;max-height:calc(100dvh - 48px);width:auto;height:auto}
+.inav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.92);color:#18181B;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.inav.l{left:12px}.inav.r{right:12px}
+.ifs{position:absolute;top:12px;right:12px;z-index:3;width:40px;height:40px;border-radius:20px;border:0;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ifs:hover{background:rgba(0,0,0,.8)}
+.ifs:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#vmedia:fullscreen,#vmedia.full{position:fixed;inset:0;z-index:100;width:100vw;height:100vh;min-height:0;background:#000;flex:none}
+#vmedia:fullscreen img,#vmedia:fullscreen video,#vmedia.full img,#vmedia.full video{max-width:100vw;max-height:100vh;width:auto;height:auto}
+.icount{position:absolute;top:12px;left:12px;z-index:2;background:rgba(0,0,0,.66);color:#fff;font-size:13px;font-weight:600;padding:5px 10px;border-radius:12px}
+#vinfo{flex:1 1 300px;padding:18px 26px 26px;display:flex;flex-direction:column;gap:16px}
+.vbar{display:flex;align-items:center;gap:4px}
+.tag2{align-self:flex-start;background:var(--soft);font-size:13px;font-weight:600;padding:6px 12px;border-radius:14px}
+#vinfo h2{font-size:32px}
+.desc{margin:0;white-space:pre-line}
+.vlink{font-weight:600;overflow-wrap:anywhere;color:var(--acc)}
+.sub{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 -8px}
+.plist{display:flex;flex-direction:column;gap:4px;max-height:min(46vh,420px);overflow:auto;margin:0 -8px;padding:2px 8px}
+.prow{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;cursor:pointer}
+.prow:hover{background:var(--soft)}
+.prow:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.prow .pt{flex:none;width:56px;height:56px;border-radius:10px;overflow:hidden;background:var(--soft);display:flex;align-items:center;justify-content:center}
+.prow .pt img,.prow .pt video{width:100%;height:100%;object-fit:cover;display:block}
+.prow b{display:block;font-size:15px;font-weight:600}
+.prow small{color:var(--mute);font-size:13px}
+.prow.new .pt{background:transparent;border:2px dashed var(--line)}
+#mq{width:100%;box-sizing:border-box}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px}
+.th{flex:none;height:72px;min-width:48px;max-width:128px;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:var(--soft);position:relative}
+.th img,.th video{display:block;width:100%;height:100%;object-fit:cover}
+.th[aria-current=true]{border-color:var(--acc)}
+.th.add{width:72px;border:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;gap:2px;color:var(--ink)}
+.th.add:hover{border-color:var(--acc)}
+.th .pl{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.66);color:#fff;border-radius:8px;padding:3px;display:flex}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;font-size:14px}
+dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+#vinfo .acts{margin-top:auto;padding-top:6px}
+.small{height:40px;padding:0 16px;font-size:14px}
+#dropzone{position:fixed;inset:12px;z-index:40;border:3px dashed var(--acc);border-radius:24px;background:color-mix(in srgb,var(--acc) 14%,transparent);display:flex;align-items:center;justify-content:center;pointer-events:none}
+#dropzone span{background:var(--acc);color:var(--accInk);font-size:20px;font-weight:600;padding:14px 24px;border-radius:28px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;max-width:min(560px,calc(100vw - 32px));background:var(--solid);color:var(--solidInk);padding:12px 18px;border-radius:14px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+#toast[hidden]{display:none}
+@media(max-width:600px){#grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));column-gap:12px}.scrim{padding:0}.sheet{border-radius:0;max-height:100dvh;height:100dvh}#vinfo h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.ov,.vbadge,.media{transition:none}}
+</style>
+</head>
+<body>
+<input id="file" class="sr" type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" tabindex="-1" aria-hidden="true">
+<header>
+  <div class="bar">
+    <div class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><rect x="2" y="2" width="12" height="17" rx="4" fill="currentColor"/><rect x="18" y="2" width="12" height="10" rx="4" fill="#2F5BEA"/><rect x="2" y="23" width="12" height="7" rx="3.5" fill="#2F5BEA"/><rect x="18" y="16" width="12" height="14" rx="4" fill="currentColor"/></svg>Mosaic</div>
+    <div class="search"><label for="q" class="sr">Search pins</label>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search titles, notes and boards" autocomplete="off"></div>
+    <span id="status" role="status">Loading your pins…</span>
+    <button type="button" class="btn solid" id="create" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Create pin</button>
+    <button type="button" class="btn line" id="arrange" aria-pressed="false" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span id="arrlabel">Edit layout</span></button>
+  </div>
+  <nav id="chips" aria-label="Boards"></nav>
+</header>
+<main>
+  <div class="empty" id="empty" hidden>
+    <h1>Your images and videos, pinned in full resolution.</h1>
+    <p id="emptyText">Drop in HD photos and clips, group them into pins with a title, a note and a board, and browse them in one flowing grid. Every pin keeps its file's own shape, and the originals are kept for download.</p>
+    <button type="button" class="drop" id="emptyDrop" hidden>
+      <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <b>Drag files here or choose them</b>
+      <small>JPG, PNG, WebP, GIF, MP4 or WebM · up to 32 MB each · paste works too</small>
+    </button>
+  </div>
+  <div id="arrbar" role="status" hidden><span>Drag an image and the others slide out of its way; let go when it’s where you want it. The arrows move an image one step. Changes save as you go.</span><button type="button" class="btn solid small" id="arrdone">Done</button></div>
+  <p id="nores" hidden>No pins match your search.</p>
+  <div id="grid"></div>
+</main>
+
+<div id="drafter" class="scrim" hidden>
+  <form class="sheet" id="dform" role="dialog" aria-modal="true" aria-labelledby="dh" novalidate>
+    <div class="head"><h2 id="dh">Create pin</h2><span id="dcount" class="meta" style="flex:1"></span>
+      <button type="button" class="icon" data-act="cancel" aria-label="Close and discard these files"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="cols">
+      <div class="prev" id="dprev"></div>
+      <div class="fields">
+        <p class="meta" id="dmeta"></p>
+        <div class="f"><label for="dt">Title</label><input id="dt" maxlength="120" placeholder="Add a title"></div>
+        <div class="f"><label for="dd">Description</label><textarea id="dd" maxlength="2000" placeholder="What is this about?"></textarea></div>
+        <div class="f"><label for="db">Board</label><input id="db" list="boardList" maxlength="60" placeholder="Pick a board or type a new one"><datalist id="boardList"></datalist></div>
+        <div class="f"><label for="dl">Link <span style="font-weight:400;color:var(--mute)">(optional)</span></label><input id="dl" type="url" maxlength="500" placeholder="example.com/source"></div>
+        <p class="err" id="derr" role="alert"></p>
+        <div class="acts" id="dsingle">
+          <button type="submit" class="btn acc" id="dgo">Create pin</button>
+          <button type="button" class="btn line" data-act="skip">Skip file</button>
+        </div>
+        <div class="acts" id="dmulti" hidden>
+          <button type="button" class="btn acc" data-act="group" id="dgroup"></button>
+          <button type="button" class="btn line" data-act="all" id="dall"></button>
+          <button type="button" class="btn line" data-act="one">Only this file</button>
+          <button type="button" class="btn line" data-act="skip">Skip file</button>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+
+<div id="viewer" class="scrim" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="vtitle"><div id="vmedia"></div><div id="vinfo"></div></div>
+</div>
+<div id="dropzone" hidden><span id="droptext">Drop to create pins</span></div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MAX = 32 * 1024 * 1024;
+const IMG = ['image/png','image/jpeg','image/gif','image/webp'], VID = ['video/mp4','video/webm'];
+const EXT = {'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'};
+const PLAY = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const STACK = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>';
+const X = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const CHEV = d => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const EXPAND = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const SHRINKI = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+const LEFT = CHEV('M15 6l-6 6 6 6'), RIGHT = CHEV('M9 6l6 6-6 6');
+let db = null, assets = null, dl = null, pins = [], ready = false, drafts = [], shownDraft = null;
+let order = [], arranging = false, dragKey = null;
+let board = 'All', q = '', openId = null, openIdx = 0, shownMedia = null, editing = false, confirmDel = false, busy = false, adding = '', moving = false, hov = null, fileMode = 'new', lastBoard = '';
+try { lastBoard = localStorage.getItem('mosaic.board') || ''; } catch (e) {}
+
+const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const fmtDur = s => { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const blob = id => id ? '/_blob/' + encodeURIComponent(id) : '';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const normLink = u => { u = (u || '').trim(); return u ? 'https://' + u.replace(/^[a-z]+:\/\//i, '') : ''; };
+const safeLink = u => /^https:\/\//i.test(u || '') ? u : '';
+const ratio = p => (+p.w > 0 && +p.h > 0) ? `${+p.w} / ${+p.h}` : '4 / 3';
+/* A pin is a group: `items` holds its files, the first one is the cover. Older pins kept one file in top-level fields. */
+const itemsOf = p => Array.isArray(p.items) && p.items.length ? p.items
+  : [{ asset: p.asset, thumb: p.thumb || null, kind: p.kind, w: p.w, h: p.h, dur: p.dur || 0, name: p.name, type: p.type, size: p.size }];
+const coverOf = items => { const c = items[0]; return { kind: c.kind, asset: c.asset, thumb: c.thumb || null, w: c.w || 0, h: c.h || 0, dur: c.dur || 0, name: c.name, type: c.type, size: c.size || 0 }; };
+const pinRef = id => db.collection('pins').doc(id);
+const saveItems = (id, items) => pinRef(id).update(Object.assign({ items }, coverOf(items)));
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 6000); }
+function lock() { document.body.classList.toggle('lock', !$('#drafter').hidden || !$('#viewer').hidden); }
+function errMsg(e) {
+  const c = e && e.code;
+  return ({ too_large: 'That file is over the 32 MB limit.', unsupported_type: 'That file type cannot be stored. Use JPG, PNG, WebP, GIF, MP4 or WebM.',
+    quota_or_state: 'Storage for this board is full. Delete some pins and try again.', rate_limited: 'Too many uploads at once. Wait a moment and try again.',
+    quota_exceeded: 'The pin list is full. Delete some pins and try again.', upstream_auth: 'Your sign-in expired. Reload the page and try again.',
+    not_granted: 'Only editors of this page can change pins.' })[c] || 'Something went wrong' + (c ? ' (' + c + ')' : '') + '. Try again.';
+}
+
+/* ---------- data ---------- */
+(async () => {
+  if (!window.claude || !claude.use) { $('#status').textContent = 'Open this page on claude.ai to use it.'; return; }
+  [db, assets, dl] = await Promise.all(['db', 'assets', 'downloads'].map(n => claude.use(n).catch(() => null)));
+  $('#create').hidden = !assets; $('#emptyDrop').hidden = !assets;
+  if (!assets) $('#emptyText').textContent = 'Nothing has been pinned here yet.';
+  if (!db) { $('#status').textContent = 'Sign in to see the pins.'; return; }
+  const timer = setTimeout(() => $('#status').textContent = 'Can’t reach your pins yet…', 10000);
+  db.collection('pins').orderBy('created', 'desc').onSnapshot(s => {
+    pins = s.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    if (!s.metadata.fromCache) { clearTimeout(timer); ready = true; $('#status').textContent = assets ? 'Saved online' : 'View only'; }
+    else if (pins.length) ready = true;
+    render();
+  }, e => { clearTimeout(timer); $('#status').textContent = 'Pins could not load. ' + errMsg(e); });
+  db.doc('layout/main').onSnapshot(s => {
+    const o = s.exists && s.data().order;
+    if (Array.isArray(o) && !dragKey) { order = o.slice(); render(); }
+  }, () => {});
+})();
+
+/* ---------- grid ---------- */
+function visible() {
+  const qq = q.trim().toLowerCase();
+  return pins.filter(p => (board === 'All' || p.board === board) && (!qq || [p.title, p.desc, p.board, ...itemsOf(p).map(i => i.name)].join(' ').toLowerCase().includes(qq)));
+}
+function pic(it, cls) {
+  const src = blob(it.thumb || (it.kind === 'video' ? '' : it.asset));
+  return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" draggable="false">`
+    : it.kind === 'video' ? `<video src="${esc(blob(it.asset))}#t=0.1" muted playsinline preload="metadata"></video>` : '';
+}
+/* Every file of a pin is a tile, keyed "pinId~assetId". The saved `order` (layout/main) places tiles;
+   tiles it doesn't know yet (new uploads) go first, newest pin first. */
+function tiles() {
+  const all = [];
+  pins.forEach(p => { const items = itemsOf(p); items.forEach((c, i) => all.push({ key: p.id + '~' + c.asset, p, c, i, n: items.length })); });
+  const pos = new Map(order.map((k, i) => [k, i]));
+  return all.filter(t => !pos.has(t.key)).concat(all.filter(t => pos.has(t.key)).sort((a, b) => pos.get(a.key) - pos.get(b.key)));
+}
+function visTiles() { const ids = new Set(visible().map(p => p.id)); return tiles().filter(t => ids.has(t.p.id)); }
+function card(t, idx, len) {
+  const { p, c, i, n } = t, vid = c.kind === 'video';
+  const label = (p.title || 'Untitled pin') + (n > 1 ? ', file ' + (i + 1) + ' of ' + n : '') + (vid ? ', video ' + fmtDur(c.dur) : '') + ', board ' + p.board;
+  const r = +c.w > 0 && +c.h > 0 ? (+c.w) / (+c.h) : 4 / 3;
+  const inner = `<span class="media" style="aspect-ratio:${ratio(c)}">${pic(c)}`
+    + (vid ? `<span class="vbadge">${PLAY}${fmtDur(c.dur)}</span>` : '')
+    + (n > 1 && i === 0 ? `<span class="count">${STACK}${n}</span>` : '')
+    + `<span class="ov"><span class="tag">${esc(p.board)}</span><span class="dims">${+c.w && +c.h ? (+c.w) + ' × ' + (+c.h) : ''}</span></span></span>`
+    + (p.title && i === 0 ? `<span class="ptitle">${esc(p.title)}</span>` : '');
+  if (arranging) return `<div class="pin arr" data-key="${esc(t.key)}" data-r="${r}" role="group" aria-label="${esc(label + ', position ' + (idx + 1) + ' of ' + len)}">${inner}`
+    + `<span class="mv"><button type="button" class="mvb" data-mv="-1" aria-label="Move earlier" ${idx === 0 ? 'disabled' : ''}>${LEFT}</button><button type="button" class="mvb" data-mv="1" aria-label="Move later" ${idx === len - 1 ? 'disabled' : ''}>${RIGHT}</button></span></div>`;
+  return `<button type="button" class="pin" data-key="${esc(t.key)}" data-id="${esc(p.id)}" data-i="${i}" data-r="${r}" aria-label="${esc(label)}">${inner}</button>`;
+}
+/* Give each tile enough 4px grid rows for its picture, title and the gap below it. */
+function layout() {
+  const g = $('#grid'), first = g.querySelector('.pin');
+  if (!first) return;
+  const colW = first.getBoundingClientRect().width, gap = parseFloat(getComputedStyle(g).columnGap) || 18;
+  g.querySelectorAll('.pin').forEach(el => {
+    const tt = el.querySelector('.ptitle');
+    el.style.gridRowEnd = 'span ' + Math.ceil((colW / (+el.dataset.r || 1.33) + (tt ? tt.offsetHeight : 0) + gap) / 4);
+  });
+}
+let gridW = 0;
+new ResizeObserver(() => requestAnimationFrame(() => { const w = $('#grid').clientWidth; if (w !== gridW) { gridW = w; layout(); } })).observe($('#grid'));
+if (document.fonts) document.fonts.ready.then(layout);
+/* Reordering: `vis` is the new order of the tiles on screen; tiles hidden by a filter keep their slots. */
+function reorder(vis) {
+  const all = tiles().map(t => t.key), set = new Set(vis); let j = 0;
+  order = all.map(k => set.has(k) ? vis[j++] : k);
+  render(); saveOrder();
+}
+let saveT, saving = Promise.resolve();
+function saveOrder() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const body = { order: tiles().map(t => t.key), updated: Date.now() };
+    saving = saving.then(() => db.doc('layout/main').set(body)).catch(e => toast('The new order was not saved. ' + errMsg(e)));
+  }, 400);
+}
+function setArranging(on) {
+  arranging = on; stopHover();
+  $('#arrange').setAttribute('aria-pressed', on); $('#arrlabel').textContent = on ? 'Done' : 'Edit layout';
+  $('#arrbar').hidden = !on;
+  render();
+}
+$('#arrange').addEventListener('click', () => setArranging(!arranging));
+$('#arrdone').addEventListener('click', () => setArranging(false));
+function render() {
+  if (drag) { drag.stale = true; return; }
+  const counts = {};
+  let total = 0;
+  pins.forEach(p => { const n = itemsOf(p).length; total += n; counts[p.board] = (counts[p.board] || 0) + n; });
+  if (board !== 'All' && !counts[board]) board = 'All';
+  const names = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+  $('#chips').innerHTML = pins.length ? [['All', 'All pins', total], ...names.map(n => [n, n, counts[n]])]
+    .map(([k, n, c]) => `<button type="button" class="chip" aria-pressed="${k === board}" data-board="${esc(k)}">${esc(n)} <span>${c}</span></button>`).join('') : '';
+  $('#boardList').innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
+  const vt = visTiles();
+  $('#empty').hidden = !ready || pins.length > 0;
+  $('#nores').hidden = !(pins.length && !vt.length);
+  $('#arrange').hidden = !assets || !db || !pins.length;
+  if (arranging && !pins.length) { arranging = false; $('#arrbar').hidden = true; }
+  hov = null;
+  $('#grid').innerHTML = vt.map((t, i) => card(t, i, vt.length)).join('');
+  layout();
+  renderOpen();
+}
+$('#q').addEventListener('input', e => { q = e.target.value; render(); });
+$('#chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { board = b.dataset.board; render(); } });
+$('#grid').addEventListener('click', e => {
+  if (arranging) {
+    const m = e.target.closest('[data-mv]'), t = m && m.closest('.pin');
+    if (!t) return;
+    const vis = visTiles().map(x => x.key), from = vis.indexOf(t.dataset.key), to = from + (+m.dataset.mv);
+    if (from < 0 || to < 0 || to >= vis.length) return;
+    [vis[from], vis[to]] = [vis[to], vis[from]];
+    reorder(vis);
+    const again = [...document.querySelectorAll('#grid .pin')].find(x => x.dataset.key === t.dataset.key);
+    const btn = again && again.querySelector(`[data-mv="${m.dataset.mv}"]`);
+    if (btn && !btn.disabled) btn.focus(); else if (again) again.querySelector('.mvb:not([disabled])')?.focus();
+    return;
+  }
+  const b = e.target.closest('.pin'); if (b) openPin(b.dataset.id, +b.dataset.i || 0);
+});
+/* Drag and drop while arranging: the held image moves through the grid live and the others slide
+   out of its way. Moving forward it goes after the image under the pointer, moving back it goes before,
+   so it never flips back and forth. Letting go anywhere keeps the order on screen. */
+let lastMove = 0;
+const gridKeys = () => [...$('#grid').children].map(x => x.dataset.key);
+function liveMove(src, t) {
+  const g = $('#grid'), els = [...g.children], from = els.indexOf(src), to = els.indexOf(t);
+  if (from < 0 || to < 0 || from === to) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const first = new Map(els.map(el => [el, el.getBoundingClientRect()]));
+  if (from < to) t.after(src); else t.before(src);
+  layout();
+  lastMove = performance.now();
+  if (still) return;
+  els.forEach(el => {
+    const a = first.get(el), b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+    if (!dx && !dy) return;
+    el.style.transition = 'none'; el.style.transform = `translate(${dx}px,${dy}px)`;
+    el.dataset.anim = 1; clearTimeout(el._animT); el._animT = setTimeout(() => delete el.dataset.anim, 230);
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'transform .2s ease'; el.style.transform = ''; }));
+  });
+}
+/* Pointer-based drag (mouse, pen and touch): a floating copy follows the pointer, the tile itself
+   stays in the grid as a faded placeholder and moves through it live. */
+let drag = null;
+$('#grid').addEventListener('pointerdown', e => {
+  const t = e.target.closest('.pin.arr');
+  if (!t || e.target.closest('.mvb') || e.button > 0) return;
+  e.preventDefault();
+  drag = { el: t, x: e.clientX, y: e.clientY, id: e.pointerId, ghost: null, before: gridKeys().join() };
+  try { $('#grid').setPointerCapture(e.pointerId); } catch (err) {}
+});
+function startGhost(e) {
+  const t = drag.el, r = t.getBoundingClientRect(), gh = t.cloneNode(true);
+  gh.classList.remove('arr'); gh.removeAttribute('data-key');
+  gh.querySelector('.mv')?.remove();
+  Object.assign(gh.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, zIndex: 60,
+    pointerEvents: 'none', transform: 'scale(1.04)', boxShadow: '0 18px 40px rgba(0,0,0,.28)', borderRadius: '16px', opacity: '.95', transition: 'none', gridRowEnd: 'auto' });
+  document.body.appendChild(gh);
+  drag.ghost = gh; drag.dx = e.clientX - r.left; drag.dy = e.clientY - r.top;
+  dragKey = t.dataset.key; t.classList.add('dragging');
+}
+let scrollRaf = 0;
+function autoScroll(y) {
+  cancelAnimationFrame(scrollRaf);
+  const edge = 70, v = y < edge ? -(edge - y) / 4 : y > innerHeight - edge ? (y - innerHeight + edge) / 4 : 0;
+  if (!v || !drag) return;
+  scrollRaf = requestAnimationFrame(function go() { if (!drag) return; scrollBy(0, v); scrollRaf = requestAnimationFrame(go); });
+}
+$('#grid').addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.ghost) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return; startGhost(e); }
+  drag.ghost.style.left = (e.clientX - drag.dx) + 'px';
+  drag.ghost.style.top = (e.clientY - drag.dy) + 'px';
+  autoScroll(e.clientY);
+  if (performance.now() - lastMove < 120) return;
+  const t = tileAt(e.clientX, e.clientY);
+  if (t) liveMove(drag.el, t);
+});
+/* The tile under the pointer, skipping the held one and any still sliding into place
+   (a sliding tile is drawn where it used to be, which would flip the move back). */
+function tileAt(x, y) {
+  const under = document.elementFromPoint(x, y), t = under && under.closest('#grid .pin.arr');
+  return t && t !== drag.el && !t.dataset.anim ? t : null;
+}
+function endDrag(e) {
+  if (!drag) return;
+  if (drag.ghost && e && e.type === 'pointerup') { const t = tileAt(e.clientX, e.clientY); if (t) liveMove(drag.el, t); }
+  const d = drag; drag = null; dragKey = null; cancelAnimationFrame(scrollRaf);
+  if (d.ghost) d.ghost.remove();
+  d.el.classList.remove('dragging');
+  const now = gridKeys();
+  if (now.join() !== d.before) reorder(now); else if (d.stale) render();
+}
+$('#grid').addEventListener('pointerup', endDrag);
+$('#grid').addEventListener('pointercancel', endDrag);
+$('#grid').addEventListener('lostpointercapture', endDrag);
+function stopHover() { if (hov) { const v = hov.querySelector('.hv'); if (v) { v.pause(); v.remove(); } hov = null; } }
+$('#grid').addEventListener('mouseover', e => {
+  const b = e.target.closest('.pin');
+  if (arranging || !b || b === hov || !b.dataset.id) return;
+  stopHover();
+  const p = pins.find(x => x.id === b.dataset.id), c = p && itemsOf(p)[+b.dataset.i || 0];
+  if (!c || c.kind !== 'video' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  hov = b;
+  const v = document.createElement('video');
+  Object.assign(v, { className: 'hv', muted: true, loop: true, playsInline: true, src: blob(c.asset) });
+  b.querySelector('.media').appendChild(v);
+  v.play().catch(() => {});
+});
+$('#grid').addEventListener('mouseleave', stopHover);
+
+/* Focus zoom: the image under the mouse grows 30%; the images touching it shrink a little and move
+   away so the big one has room. Tiles at the grid's edges grow inward so nothing is cut off. */
+const ZOOM = 1.3, SHRINK = 0.86;
+let zoomed = null;
+function zoomTo(b) {
+  if (b === zoomed) return;
+  zoomed = b;
+  const tiles = [...$('#grid').children].filter(x => x.matches('.pin:not(.arr)'));
+  const setT = (t, v) => { const m = t.querySelector('.media'); if (m) m.style.transform = v; };
+  tiles.forEach(t => { if (t !== b) { t.classList.remove('zoomed'); setT(t, ''); } });
+  if (!b || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const g = $('#grid').getBoundingClientRect(), H = b.getBoundingClientRect();
+  const gx = (ZOOM - 1) / 2 * H.width, gy = (ZOOM - 1) / 2 * H.height;
+  const left = Math.max(g.left, 0), right = Math.min(g.right, document.documentElement.clientWidth);
+  let sx = 0, sy = 0;
+  if (H.left - gx < left) sx = left - (H.left - gx); else if (H.right + gx > right) sx = right - (H.right + gx);
+  if (H.top - gy < g.top) sy = g.top - (H.top - gy);
+  const grow = { l: gx - sx, r: gx + sx, t: gy - sy, b: gy + sy };
+  b.classList.add('zoomed'); setT(b, `translate(${sx}px,${sy}px) scale(${ZOOM})`);
+  tiles.forEach(t => {
+    if (t === b) return;
+    const R = t.getBoundingClientRect();
+    const gapX = R.left >= H.right - 1 ? R.left - H.right : R.right <= H.left + 1 ? H.left - R.right : -1;
+    const gapY = R.top >= H.bottom - 1 ? R.top - H.bottom : R.bottom <= H.top + 1 ? H.top - R.bottom : -1;
+    if (gapX > H.width * 0.6 || gapY > H.height * 0.6) return;
+    const shw = (1 - SHRINK) / 2 * R.width, shh = (1 - SHRINK) / 2 * R.height, diag = gapX >= 0 && gapY >= 0 ? 0.5 : 1;
+    let dx = 0, dy = 0;
+    /* never push a neighbour into the image beyond it: its edge moves at most 12px past where it was */
+    if (gapX >= 0) dx = (R.left >= H.right - 1 ? 1 : -1) * Math.min(shw + 12, Math.max(0, (R.left >= H.right - 1 ? grow.r : grow.l) - shw)) * diag;
+    if (gapY >= 0) dy = (R.top >= H.bottom - 1 ? 1 : -1) * Math.min(shh + 12, Math.max(0, (R.top >= H.bottom - 1 ? grow.b : grow.t) - shh)) * diag;
+    setT(t, `translate(${dx}px,${dy}px) scale(${SHRINK})`);
+  });
+}
+$('#grid').addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse' || arranging || drag) return;
+  const b = e.target.closest('#grid .pin:not(.arr)');
+  if (b) zoomTo(b);
+});
+$('#grid').addEventListener('pointerleave', () => zoomTo(null));
+$('#grid').addEventListener('focusin', e => { const b = e.target.closest('.pin:not(.arr)'); if (b && b.matches(':focus-visible')) zoomTo(b); });
+$('#grid').addEventListener('focusout', e => { if (!$('#grid').contains(e.relatedTarget)) zoomTo(null); });
+
+/* ---------- viewer ---------- */
+function openPin(id, idx) { stopHover(); openId = id; openIdx = idx || 0; editing = false; moving = false; confirmDel = false; shownMedia = null; renderOpen(); }
+function closePin() { if (adding) return toast('Wait for the upload to finish.'); exitFull(); openId = null; renderOpen(); }
+/* Full screen for the image or video. The page may not be allowed real full screen inside its frame,
+   so it falls back to filling the whole page. */
+const isFull = () => document.fullscreenElement === $('#vmedia') || $('#vmedia').classList.contains('full');
+function fsIcon() {
+  const b = $('#vmedia .ifs'); if (!b) return;
+  const on = isFull();
+  b.innerHTML = on ? SHRINKI : EXPAND;
+  b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+  b.title = on ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
+}
+let fsWant = 0;
+function enterFull() {
+  const m = $('#vmedia'), want = ++fsWant;
+  const fallback = () => { if (want === fsWant && document.fullscreenElement !== m) m.classList.add('full'); fsIcon(); };
+  if (!m.requestFullscreen || !document.fullscreenEnabled) return fallback();
+  m.requestFullscreen().then(fsIcon, fallback);
+  setTimeout(fallback, 500); // some hosts never answer the request
+}
+function exitFull() {
+  const m = $('#vmedia'); fsWant++;
+  m.classList.remove('full');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  fsIcon();
+}
+const toggleFull = () => isFull() ? exitFull() : enterFull();
+document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) $('#vmedia').classList.remove('full'); fsIcon(); });
+function step(k) { const v = visible(), i = v.findIndex(p => p.id === openId); if (adding || i < 0 || v.length < 2) return; openPin(v[(i + k + v.length) % v.length].id); }
+function stepItem(k) { const p = pins.find(x => x.id === openId); if (!p) return; const n = itemsOf(p).length; if (n < 2) return step(k); openIdx = (openIdx + k + n) % n; confirmDel = false; moving = false; renderOpen(); }
+function renderOpen() {
+  const box = $('#viewer'), p = pins.find(x => x.id === openId);
+  if (!p) { if (!box.hidden) { box.hidden = true; $('#vmedia').innerHTML = ''; shownMedia = null; openId = null; lock(); } return; }
+  box.hidden = false; lock();
+  const items = itemsOf(p), n = items.length;
+  if (showAsset) { const k = items.findIndex(x => x.asset === showAsset); if (k >= 0) { openIdx = k; showAsset = null; } }
+  if (openIdx >= n) openIdx = n - 1;
+  const it = items[openIdx], key = p.id + '|' + it.asset + '|' + n;
+  if (shownMedia !== key) {
+    shownMedia = key;
+    const alt = esc((p.title || it.name || 'Pinned file') + (n > 1 ? ', ' + (openIdx + 1) + ' of ' + n : ''));
+    $('#vmedia').innerHTML = (it.kind === 'video'
+      ? `<video src="${esc(blob(it.asset))}" ${it.thumb ? `poster="${esc(blob(it.thumb))}"` : ''} controls autoplay playsinline style="aspect-ratio:${ratio(it)}" aria-label="${alt}"></video>`
+      : `<img src="${esc(blob(it.asset))}" alt="${alt}" style="aspect-ratio:${ratio(it)}">`)
+      + `<button type="button" class="ifs" data-act="full" aria-label="Full screen" title="Full screen (F)">${EXPAND}</button>`
+      + (n > 1 ? `<span class="icount">${openIdx + 1} / ${n}</span><button type="button" class="inav l" data-act="iprev" aria-label="Previous file in this pin">${LEFT}</button><button type="button" class="inav r" data-act="inext" aria-label="Next file in this pin">${RIGHT}</button>` : '');
+    fsIcon();
+  }
+  const many = visible().length > 1, can = !!assets && !!db, link = safeLink(p.link);
+  const bar = `<div class="vbar">${many ? `<button type="button" class="icon" data-act="prev" aria-label="Previous pin">${LEFT}</button><button type="button" class="icon" data-act="next" aria-label="Next pin">${RIGHT}</button><span class="meta">Pins</span>` : ''}<span style="flex:1"></span><button type="button" class="icon" data-act="close" aria-label="Close pin">${X}</button></div>`;
+  if (editing) {
+    $('#vinfo').innerHTML = bar + `<h2 id="vtitle">Edit pin</h2>
+      <div class="f"><label for="et">Title</label><input id="et" maxlength="120" value="${esc(p.title)}"></div>
+      <div class="f"><label for="ed">Description</label><textarea id="ed" maxlength="2000">${esc(p.desc)}</textarea></div>
+      <div class="f"><label for="eb">Board</label><input id="eb" list="boardList" maxlength="60" value="${esc(p.board)}"></div>
+      <div class="f"><label for="el">Link</label><input id="el" type="url" maxlength="500" value="${esc(p.link)}"></div>
+      <div class="acts"><button type="button" class="btn acc" data-act="save">Save changes</button><button type="button" class="btn line" data-act="noedit">Cancel</button></div>`;
+    return;
+  }
+  if (moving) {
+    $('#vinfo').innerHTML = bar + `<h2 id="vtitle">Move this file</h2>
+      <p class="desc">Pick the pin it should go to.${n === 1 ? ' This is the only file in this pin, so the pin will be removed after the move.' : ''}</p>`
+      + (pins.length > 7 ? `<input id="mq" type="search" placeholder="Search pins and boards" aria-label="Search pins and boards" value="${esc(moveQ)}">` : '')
+      + `<div class="plist" id="plist">${moveRows(p)}</div>
+      <div class="acts"><button type="button" class="btn line" data-act="nomove">Cancel</button></div>`;
+    return;
+  }
+  const strip = (n > 1 || can) ? `<p class="sub">${n} ${n === 1 ? 'file' : 'files'} in this pin</p><div class="strip">`
+    + items.map((x, i) => `<button type="button" class="th" data-act="item" data-i="${i}" aria-current="${i === openIdx}" aria-label="${esc('File ' + (i + 1) + ': ' + (x.name || ''))}" style="aspect-ratio:${ratio(x)}">${pic(x)}${x.kind === 'video' ? `<span class="pl">${PLAY}</span>` : ''}</button>`).join('')
+    + (can ? `<button type="button" class="th add" data-act="add" ${adding ? 'disabled' : ''}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add</button>` : '')
+    + '</div>' + (adding ? `<p class="meta" role="status">${esc(adding)}</p>` : '') : '';
+  const rows = [['Size', +it.w && +it.h ? `${+it.w} × ${+it.h} px` : ''], ['Length', it.kind === 'video' ? fmtDur(it.dur) : ''],
+    ['File', [it.name, it.size ? fmtSize(+it.size) : ''].filter(Boolean).join(' · ')], ['Pinned', p.created ? new Date(+p.created).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '']]
+    .filter(r => r[1]).map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('');
+  const itemActs = can && n > 1 ? (confirmDel === 'item'
+      ? `<p class="err">Remove this file from the pin for good?</p><div class="acts"><button type="button" class="btn bad small" data-act="idel">Yes, remove it</button><button type="button" class="btn line small" data-act="keep">Keep</button></div>`
+      : `<div class="acts">${openIdx > 0 ? `<button type="button" class="btn line small" data-act="cover">Make cover</button>` : ''}<button type="button" class="btn line small" data-act="move">Move to another pin</button><button type="button" class="btn line small" data-act="iask">Remove this file</button></div>`)
+    : can ? `<div class="acts"><button type="button" class="btn line small" data-act="move">Move to another pin</button></div>` : '';
+  const acts = (dl ? `<button type="button" class="btn solid" data-act="download"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>Download original</button>` : '')
+    + (can ? (confirmDel === 'pin' ? `<button type="button" class="btn bad" data-act="del">Yes, delete pin</button><button type="button" class="btn line" data-act="keep">Keep</button>`
+      : `<button type="button" class="btn line" data-act="edit">Edit</button><button type="button" class="btn line" data-act="ask">Delete pin</button>`) : '');
+  $('#vinfo').innerHTML = bar + `<span class="tag2">${esc(p.board)}</span><h2 id="vtitle">${esc(p.title || 'Untitled pin')}</h2>`
+    + (p.desc ? `<p class="desc">${esc(p.desc)}</p>` : '')
+    + (link ? `<a class="vlink" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(link.replace(/^https:\/\//i, ''))}</a>` : '')
+    + strip + `<dl>${rows}</dl>` + itemActs
+    + (confirmDel === 'pin' ? `<p class="err">This removes the pin and all ${n} of its files for good.</p>` : '') + `<div class="acts">${acts}</div>`;
+}
+/* The pins a file can move to: every other pin, newest first, plus a new pin on the same board. */
+let moveQ = '', showAsset = null; // after a move, the file the viewer should land on once it arrives
+function moveRows(p) {
+  const qq = moveQ.trim().toLowerCase();
+  const rows = pins.filter(x => x.id !== p.id && (!qq || [x.title, x.board].join(' ').toLowerCase().includes(qq))).map(x => {
+    const n = itemsOf(x).length;
+    return `<button type="button" class="prow" data-act="moveto" data-to="${esc(x.id)}"><span class="pt">${pic(coverOf(itemsOf(x)))}</span>`
+      + `<span><b>${esc(x.title || 'Untitled pin')}</b><small>${esc(x.board)} · ${n} ${n === 1 ? 'file' : 'files'}</small></span></button>`;
+  }).join('');
+  // A new pin only makes sense when this pin keeps other files.
+  return (itemsOf(p).length < 2 ? '' : `<button type="button" class="prow new" data-act="moveto" data-to=""><span class="pt"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>`
+    + `<span><b>New pin</b><small>On ${esc(p.board)}, with just this file</small></span></button>`) + (rows || (qq ? '<p class="meta">No pins match.</p>' : ''));
+}
+$('#viewer').addEventListener('input', e => { if (e.target.id === 'mq') { moveQ = e.target.value; const p = pins.find(x => x.id === openId); if (p) $('#plist').innerHTML = moveRows(p); } });
+$('#vmedia').addEventListener('dblclick', e => { if (e.target.matches('#vmedia img')) toggleFull(); });
+$('#viewer').addEventListener('click', async e => {
+  if (e.target.id === 'viewer') return closePin();
+  const a = e.target.closest('[data-act]'); if (!a || busy) return;
+  const p = pins.find(x => x.id === openId); if (!p) return;
+  const items = itemsOf(p), it = items[openIdx], act = a.dataset.act;
+  if (act === 'close') return closePin();
+  if (act === 'prev') return step(-1);
+  if (act === 'next') return step(1);
+  if (act === 'full') return toggleFull();
+  if (act === 'iprev') return stepItem(-1);
+  if (act === 'inext') return stepItem(1);
+  if (act === 'item') { openIdx = +a.dataset.i; confirmDel = false; moving = false; return renderOpen(); }
+  if (act === 'move') { moving = true; moveQ = ''; confirmDel = false; renderOpen(); const first = $('#mq') || $('#plist .prow'); if (first) first.focus(); return; }
+  if (act === 'nomove') { moving = false; return renderOpen(); }
+  if (act === 'add') { fileMode = 'add'; return $('#file').click(); }
+  if (act === 'edit') { editing = true; renderOpen(); return $('#et').focus(); }
+  if (act === 'noedit') { editing = false; return renderOpen(); }
+  if (act === 'ask') { confirmDel = 'pin'; return renderOpen(); }
+  if (act === 'iask') { confirmDel = 'item'; return renderOpen(); }
+  if (act === 'keep') { confirmDel = false; return renderOpen(); }
+  if (act === 'download') return download(it);
+  busy = true; a.disabled = true;
+  try {
+    if (act === 'save') {
+      await pinRef(p.id).update({ title: $('#et').value.trim(), desc: $('#ed').value.trim(), board: $('#eb').value.trim() || 'Unsorted', link: normLink($('#el').value) });
+      editing = false;
+    }
+    if (act === 'cover') {
+      await saveItems(p.id, [it].concat(items.filter((x, i) => i !== openIdx)));
+      openIdx = 0; toast('Cover changed.');
+    }
+    if (act === 'idel') {
+      await saveItems(p.id, items.filter((x, i) => i !== openIdx));
+      [it.asset, it.thumb].filter(Boolean).forEach(id => assets.delete(id).catch(() => {}));
+      if (openIdx > 0) openIdx--; confirmDel = false; toast('File removed from the pin.');
+    }
+    if (act === 'moveto') {
+      /* Add the file to the other pin first, then take it out of this one, so a failure never loses it.
+         Its grid tile keeps its place: the saved order is renamed to the new pin. */
+      let to = a.dataset.to, target = pins.find(x => x.id === to);
+      const oldKey = p.id + '~' + it.asset;
+      if (!to) to = uid();
+      const newKey = to + '~' + it.asset, at = order.indexOf(oldKey);
+      if (at >= 0) order[at] = newKey;
+      if (target) await saveItems(to, itemsOf(target).concat([it]));
+      else await pinRef(to).set(Object.assign({ items: [it], created: Date.now(), title: '', desc: '', board: p.board, link: '' }, coverOf([it])));
+      const rest = items.filter((x, i) => i !== openIdx);
+      if (rest.length) { await saveItems(p.id, rest); if (openIdx >= rest.length) openIdx = rest.length - 1; }
+      else { await pinRef(p.id).delete(); openId = to; showAsset = it.asset; }
+      moving = false; saveOrder();
+      toast(target ? 'Moved to ' + (target.title || 'an untitled pin') + '.' : 'Moved to a new pin on ' + p.board + '.');
+    }
+    if (act === 'del') {
+      await pinRef(p.id).delete();
+      items.forEach(x => [x.asset, x.thumb].filter(Boolean).forEach(id => assets.delete(id).catch(() => {})));
+      openId = null; toast('Pin deleted.');
+    }
+  } catch (err) { toast(errMsg(err)); }
+  busy = false; renderOpen();
+});
+async function download(it) {
+  try {
+    const b = await (await fetch(blob(it.asset))).blob();
+    let fn = it.name || 'pin';
+    if (!/\.(png|jpe?g|gif|webp|mp4|webm)$/i.test(fn)) fn += '.' + (EXT[it.type] || 'jpg');
+    await dl.save({ filename: fn, data: b });
+  } catch (e) { if (!e || e.code !== 'declined') toast('The download did not start. ' + (e && e.code ? '(' + e.code + ')' : '')); }
+}
+
+/* ---------- preparing and uploading files ---------- */
+function thumbOf(src, w, h) {
+  return new Promise(res => {
+    try {
+      const s = Math.min(1, 900 / w), c = document.createElement('canvas');
+      c.width = Math.round(w * s); c.height = Math.round(h * s);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      c.toBlob(b => res(b && IMG.includes(b.type) ? b : null), 'image/webp', 0.86);
+    } catch (e) { res(null); }
+  });
+}
+function probeImg(url, type) {
+  return new Promise(res => {
+    const i = new Image();
+    i.onload = async () => { const w = i.naturalWidth, h = i.naturalHeight; res({ w, h, thumb: type !== 'image/gif' && Math.max(w, h) > 1200 ? await thumbOf(i, w, h) : null }); };
+    i.onerror = () => res({ w: 0, h: 0, thumb: null });
+    i.src = url;
+  });
+}
+function probeVid(url) {
+  return new Promise(res => {
+    const v = document.createElement('video'); let done = false;
+    const fin = r => { if (!done) { done = true; v.removeAttribute('src'); v.load(); res(r); } };
+    Object.assign(v, { preload: 'auto', muted: true, playsInline: true });
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 0) / 10); };
+    v.onseeked = async () => fin({ w: v.videoWidth, h: v.videoHeight, dur: v.duration, thumb: v.videoWidth ? await thumbOf(v, v.videoWidth, v.videoHeight) : null });
+    v.onerror = () => fin({ w: 0, h: 0, dur: 0, thumb: null });
+    setTimeout(() => fin({ w: v.videoWidth || 0, h: v.videoHeight || 0, dur: v.duration || 0, thumb: null }), 8000);
+    v.src = url;
+  });
+}
+async function prep(f) {
+  const type = (f.type || '').toLowerCase(), kind = IMG.includes(type) ? 'image' : VID.includes(type) ? 'video' : null;
+  if (!kind) return { skip: f.name + ' (format not supported)' };
+  if (f.size > MAX) return { skip: f.name + ' (over 32 MB)' };
+  const url = URL.createObjectURL(f);
+  const m = kind === 'image' ? await probeImg(url, type) : await probeVid(url);
+  return Object.assign({ id: uid(), file: f, type, kind, url, name: f.name }, m);
+}
+async function upload(file, type) {
+  for (let i = 0; ; i++) {
+    try { return await assets.upload(file, { type }); }
+    catch (e) { if (e && e.code === 'store_unavailable' && i === 0) { await new Promise(r => setTimeout(r, 1500)); continue; } throw e; }
+  }
+}
+async function uploadItem(d) {
+  const up = await upload(d.file, d.type);
+  let thumb = null;
+  if (d.thumb) { try { thumb = (await upload(d.thumb, d.thumb.type)).id; } catch (e) {} }
+  URL.revokeObjectURL(d.url);
+  return { asset: up.id, thumb, kind: d.kind, w: d.w || 0, h: d.h || 0, dur: d.dur || 0, name: d.name, type: d.type, size: up.sizeBytes || d.file.size };
+}
+async function createPin(id, items, f) {
+  await pinRef(id).set(Object.assign({ items, created: Date.now(), title: f.title, desc: f.desc, board: f.board, link: f.link }, coverOf(items)));
+}
+
+/* ---------- adding files to an open pin ---------- */
+async function addToPin(id, list) {
+  const fs = Array.from(list || []);
+  const p = pins.find(x => x.id === id);
+  if (!fs.length || !p || adding) return;
+  let items = itemsOf(p).slice(); const start = items.length, skipped = [];
+  for (let i = 0; i < fs.length; i++) {
+    adding = `Adding ${i + 1} of ${fs.length}…`; renderOpen();
+    const d = await prep(fs[i]);
+    if (d.skip) { skipped.push(d.skip); continue; }
+    try { items = items.concat(await uploadItem(d)); await saveItems(id, items); }
+    catch (e) { skipped.push(fs[i].name + ' (' + errMsg(e) + ')'); }
+  }
+  adding = '';
+  if (items.length > start && openId === id) { openIdx = start; shownMedia = null; }
+  renderOpen();
+  const added = items.length - start;
+  toast((added ? added + (added === 1 ? ' file' : ' files') + ' added to this pin.' : 'Nothing was added.') + (skipped.length ? ' Skipped: ' + skipped.join(', ') : ''));
+}
+
+/* ---------- creating pins ---------- */
+async function addFiles(list) {
+  if (!assets || !db) { toast('Only editors of this page can add pins.'); return; }
+  const skipped = [];
+  for (const f of Array.from(list || [])) {
+    const d = await prep(f);
+    if (d.skip) skipped.push(d.skip); else { drafts.push(d); showDraft(); }
+  }
+  if (skipped.length) toast('Skipped: ' + skipped.join(', '));
+}
+function showDraft() {
+  const box = $('#drafter'), d = drafts[0], n = drafts.length;
+  if (!d) { box.hidden = true; shownDraft = null; $('#dprev').innerHTML = ''; lock(); return; }
+  box.hidden = false; lock();
+  $('#dcount').textContent = n > 1 ? '1 of ' + n + ' files' : '';
+  $('#dsingle').hidden = n > 1; $('#dmulti').hidden = n < 2;
+  $('#dgroup').textContent = 'One pin with all ' + n + ' files';
+  $('#dall').textContent = n + ' separate pins';
+  if (shownDraft === d.id) return;
+  shownDraft = d.id;
+  $('#dprev').innerHTML = d.kind === 'video'
+    ? `<video src="${esc(d.url)}" controls muted playsinline style="aspect-ratio:${ratio(d)}"></video>`
+    : `<img src="${esc(d.url)}" alt="${esc('Preview of ' + d.name)}" style="aspect-ratio:${ratio(d)}">`;
+  $('#dmeta').textContent = [d.name, +d.w && +d.h ? d.w + ' × ' + d.h : '', d.kind === 'video' ? fmtDur(d.dur) : '', fmtSize(d.file.size)].filter(Boolean).join(' · ');
+  $('#dt').value = ''; $('#dd').value = ''; $('#dl').value = ''; $('#db').value = lastBoard; $('#derr').textContent = '';
+  $('#dt').focus();
+}
+function fields(withText) {
+  const b = $('#db').value.trim() || 'Unsorted';
+  lastBoard = b === 'Unsorted' ? '' : b;
+  try { localStorage.setItem('mosaic.board', lastBoard); } catch (e) {}
+  return withText ? { title: $('#dt').value.trim(), desc: $('#dd').value.trim(), board: b, link: normLink($('#dl').value) } : { title: '', desc: '', board: b, link: '' };
+}
+function setBusy(on, label) {
+  busy = on;
+  document.querySelectorAll('#dform button').forEach(b => b.disabled = on);
+  $('#dgo').textContent = label || 'Create pin';
+  if (label) $('#dcount').textContent = label;
+}
+async function publishOne() {
+  setBusy(true, 'Uploading…'); $('#derr').textContent = '';
+  try { const d = drafts[0]; await createPin(d.id, [await uploadItem(d)], fields(true)); drafts.shift(); }
+  catch (err) { $('#derr').textContent = errMsg(err); }
+  setBusy(false); showDraft();
+}
+$('#dform').addEventListener('submit', e => { e.preventDefault(); if (!busy && drafts.length) publishOne(); });
+$('#dform').addEventListener('click', async e => {
+  const a = e.target.closest('[data-act]'); if (!a || busy) return;
+  const act = a.dataset.act;
+  if (act === 'skip') { URL.revokeObjectURL(drafts.shift().url); return showDraft(); }
+  if (act === 'cancel') { drafts.forEach(d => URL.revokeObjectURL(d.url)); drafts = []; return showDraft(); }
+  if (act === 'one') return publishOne();
+  if (act === 'all' || act === 'group') {
+    const first = fields(true), rest = fields(false), list = drafts.slice(), failed = [], items = [];
+    $('#derr').textContent = '';
+    for (let i = 0; i < list.length; i++) {
+      setBusy(true, `Uploading ${i + 1} of ${list.length}…`);
+      try {
+        const it = await uploadItem(list[i]);
+        if (act === 'group') items.push(it); else await createPin(list[i].id, [it], i === 0 ? first : rest);
+      } catch (err) { failed.push(list[i]); $('#derr').textContent = list[i].name + ': ' + errMsg(err); }
+    }
+    if (act === 'group' && items.length) {
+      try { await createPin(list[0].id, items, first); }
+      catch (err) { $('#derr').textContent = errMsg(err); setBusy(false); return; }
+    }
+    drafts = failed; shownDraft = null; setBusy(false); showDraft();
+    const done = list.length - failed.length;
+    if (done) toast(act === 'group' ? 'Pin created with ' + done + ' files on ' + first.board + '.' : done + ' pins added to ' + first.board + '.');
+  }
+});
+
+/* ---------- triggers ---------- */
+const pick = () => { fileMode = 'new'; $('#file').click(); };
+const canAddHere = () => !!assets && !$('#viewer').hidden && !editing && !!openId;
+$('#create').addEventListener('click', pick);
+$('#emptyDrop').addEventListener('click', pick);
+$('#file').addEventListener('change', e => {
+  const fs = Array.from(e.target.files); e.target.value = '';
+  if (fileMode === 'add' && openId) addToPin(openId, fs); else addFiles(fs);
+  fileMode = 'new';
+});
+/* Only files dragged in from outside the page count. A drag that starts inside the page (a tile, a picture)
+   can also say it carries "Files", so it is flagged on dragstart and ignored. */
+let innerDrag = false;
+const hideDrop = () => { $('#dropzone').hidden = true; };
+const hasFiles = e => !innerDrag && e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+document.addEventListener('dragstart', () => { innerDrag = true; hideDrop(); }, true);
+document.addEventListener('dragend', () => { innerDrag = false; hideDrop(); }, true);
+document.addEventListener('dragover', e => {
+  if (!hasFiles(e) || !assets) return;
+  e.preventDefault();
+  $('#droptext').textContent = canAddHere() ? 'Drop to add to this pin' : 'Drop to create pins';
+  $('#dropzone').hidden = false;
+});
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) hideDrop(); });
+document.addEventListener('drop', e => {
+  const files = hasFiles(e);
+  hideDrop(); innerDrag = false;
+  if (!files) return;
+  e.preventDefault();
+  if (canAddHere()) addToPin(openId, e.dataTransfer.files); else addFiles(e.dataTransfer.files);
+}, true);
+document.addEventListener('pointerdown', hideDrop);
+document.addEventListener('paste', e => {
+  const fs = Array.from((e.clipboardData && e.clipboardData.files) || []);
+  if (!fs.length || !assets) return;
+  e.preventDefault();
+  if (canAddHere()) addToPin(openId, fs); else addFiles(fs);
+});
+document.addEventListener('keydown', e => {
+  if ($('#viewer').hidden) return;
+  const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+  if (editing || moving) { if (e.key === 'Escape') { editing = false; moving = false; renderOpen(); } return; }
+  if (e.key === 'Escape' && isFull()) { e.preventDefault(); exitFull(); return; }
+  if (!typing && (e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFull(); return; }
+  if (e.key === 'Escape') closePin();
+  else if (!typing && e.key === 'ArrowLeft') stepItem(-1);
+  else if (!typing && e.key === 'ArrowRight') stepItem(1);
+});
+}
+</script>
+</body>
+</html>
